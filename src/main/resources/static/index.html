@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Calendar Widget</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+        }
+
+        #header {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+            align-items: center;
+        }
+
+        table {
+            border-collapse: collapse;
+            width: 250px;
+            margin-right: 20px;
+            float: left;
+        }
+
+        th, td {
+            border: 1px solid #999;
+            width: 14.28%;
+            height: 80px;
+            vertical-align: top;
+            padding: 5px;
+        }
+
+        th {
+            background: #f2f2f2;
+            text-align: center;
+        }
+
+        /* Day styles */
+        td.today {
+            background: #cfe8ff;
+        }
+
+        .holiday {
+            font-size: 12px;
+            margin-top: 4px;
+            color: #b00;
+        }
+
+        /* Week highlight */
+        tr.week-single td {
+            background: #ffe8cc;
+        }
+
+        tr.week-multi td {
+            background: #ffcccc;
+        }
+
+        button {
+            padding: 6px 12px;
+        }
+
+        button:disabled {
+            opacity: 0.4;
+        }
+
+        #calendar-container::after {
+            content: "";
+            display: block;
+            clear: both;
+        }
+    </style>
+</head>
+<body>
+
+<div id="header">
+    <button id="prevBtn">Prev</button>
+    <h2 id="monthTitle">Calendar</h2>
+    <button id="nextBtn">Next</button>
+</div>
+
+<div id="calendar-container"></div>
+
+<script>
+    let calendarData;
+    const today = new Date();
+    let selectedDate = new Date(today.getFullYear(), today.getMonth(), 1);
+
+    function formatDate(d) {
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+
+    async function fetchCalendar() {
+        const res = await fetch("/api/calendar/rolling");
+        calendarData = await res.json();
+    }
+
+    function getDay(dateStr) {
+        return calendarData.days.find(d => d.date === dateStr);
+    }
+
+    function getWeekIndicator(year, weekNum) {
+        return calendarData.weekIndicators.find(w => w.year === year && w.weekOfYear === weekNum);
+    }
+
+    function getSundayWeekNumber(date) {
+        // Week number starting from Sunday
+        const start = new Date(date.getFullYear(), 0, 1);
+        const firstSunday = start.getDay() === 0 ? start : new Date(start.getFullYear(), 0, 1 + (7 - start.getDay()));
+        const diff = date - firstSunday;
+        return Math.floor(diff / (7 * 24 * 60 * 60 * 1000)) + 2;
+    }
+
+    function renderMonth(year, month) {
+        const firstDay = new Date(year, month, 1);
+        const lastDay = new Date(year, month + 1, 0);
+
+        let html = `<h3>${firstDay.toLocaleString("default", {month:"long"})} ${year}</h3>`;
+        html += "<table><tr>";
+        ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].forEach(d => html += `<th>${d}</th>`);
+        html += "</tr>";
+
+        let day = 1;
+        while (day <= lastDay.getDate()) {
+            const weekDate = new Date(year, month, day);
+            const weekNum = getSundayWeekNumber(weekDate);
+            const wi = getWeekIndicator(year, weekNum);
+            let weekClass = "";
+            if (wi) {
+                weekClass = wi.workHolidayCount === 1 ? "week-single" : "week-multi";
+            }
+
+            html += `<tr class="${weekClass}">`;
+
+            for (let i = 0; i < 7; i++) {
+                if ((day === 1 && i < firstDay.getDay()) || day > lastDay.getDate()) {
+                    html += "<td></td>";
+                } else {
+                    const currentDate = new Date(year, month, day);
+                    const dateStr = formatDate(currentDate);
+                    const data = getDay(dateStr);
+                    const dayClasses = data?.today ? "today" : "";
+                    html += `<td class="${dayClasses}"><b>${day}</b>` +
+                        ((data?.holidays || []).map(h => `<div class="holiday">${h.name}</div>`).join("")) +
+                        "</td>";
+                    day++;
+                }
+            }
+
+            html += "</tr>";
+        }
+
+        html += "</table>";
+        return html;
+    }
+
+    function render() {
+        const prevMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1);
+        const currMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+        const nextMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 1, 1);
+
+        let html = "";
+        html += renderMonth(prevMonth.getFullYear(), prevMonth.getMonth());
+        html += renderMonth(currMonth.getFullYear(), currMonth.getMonth());
+        html += renderMonth(nextMonth.getFullYear(), nextMonth.getMonth());
+
+        document.getElementById("calendar-container").innerHTML = html;
+    }
+
+    prevBtn.onclick = () => {
+        selectedDate.setMonth(selectedDate.getMonth() - 1);
+        render();
+    };
+
+    nextBtn.onclick = () => {
+        selectedDate.setMonth(selectedDate.getMonth() + 1);
+        render();
+    };
+
+    document.addEventListener("DOMContentLoaded", async () => {
+        await fetchCalendar();
+        render();
+    });
+</script>
+
+</body>
+</html>

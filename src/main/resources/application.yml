@@ -1,0 +1,19 @@
+# configuring port number on which application should run
+#server.port=8081
+
+server:
+  port: 8080
+
+spring:
+  application:
+    name: calendar-widget-service
+  cache:
+    type: simple
+
+
+
+google:
+  apiKey: AIzaSyA_icYC7U6s_MhROq64bmtZXxwiWzbcYV4
+
+
+
